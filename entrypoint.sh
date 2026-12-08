@@ -7,13 +7,18 @@
 # entrypoint script for sshd bastion docker image. it starts sshd by default,
 # takes '-o' sshd option parameters. or run a command in container, ex:
 # docker run -it gnzsnz/bastion bash
+# at start it refuses to run when SSH_MODE differs from the provisioned mode.
+# the banner file follows the mode.
 #
 ###############################################################################
 
 set -e
 
 DAEMON=sshd
-PROVISON=/etc/ssh/bastion_provisioned_hash
+PROVISON=/etc/ssh/provisioned_hash
+LEGACY_PROVISION=/etc/ssh/bastion_provisioned_hash
+MODE_FILE=/etc/ssh/ssh_mode
+BANNER_FILE=/bastion_banner.txt
 declare -a SSHD_OPT
 
 stop() {
@@ -30,6 +35,10 @@ stop() {
 }
 
 check_provision() {
+	# deployments provisioned by older images only have the legacy manifest
+	if [ ! -f "$PROVISON" ] && [ -f "$LEGACY_PROVISION" ]; then
+		PROVISON=$LEGACY_PROVISION
+	fi
 
 	if [ ! -f $PROVISON ]; then
 		echo "> Container not provisioned."
@@ -47,12 +56,48 @@ check_provision() {
 	fi
 }
 
+check_dropins() {
+	# sha256sum -c only checks listed files, but Include loads every *.conf
+	if [ "$PROVISON" == "$LEGACY_PROVISION" ]; then
+		echo "> legacy manifest, drop-in list not checked"
+		return
+	fi
+
+	local on_disk listed
+	on_disk=$(compgen -G '/etc/ssh/sshd_config.d/*.conf' | sort || true)
+	listed=$(awk '{print $2}' "$PROVISON" |
+		grep -E '^/etc/ssh/sshd_config\.d/[^/]*\.conf$' | sort || true)
+	if [ "$on_disk" != "$listed" ]; then
+		echo "> sshd_config.d drop-ins differ from the provisioned list. 🔒 exiting ..."
+		diff <(echo "$listed") <(echo "$on_disk") || true
+		exit 1
+	fi
+}
+
+check_mode() {
+	local mode=bastion
+	if [ -f "$MODE_FILE" ]; then
+		read -r mode <"$MODE_FILE" || true
+	fi
+	SSH_MODE="${SSH_MODE:-bastion}"
+	if [ "$SSH_MODE" != "$mode" ]; then
+		echo "> SSH_MODE $SSH_MODE does not match provisioned mode $mode. 🔒 exiting ..."
+		exit 1
+	fi
+	echo "> SSH mode: $mode"
+	BANNER_FILE="/${mode}_banner.txt"
+	if [ "$mode" == "sftp" ] && [ ! -d /jail ]; then
+		echo "> /jail is missing. Mount data/jail at /jail. 🔒 exiting ..."
+		exit 1
+	fi
+}
+
 bastion_banner() {
 	# show banner
 	if [ "$BANNER_ENABLED" == "yes" ]; then
-		SSHD_OPT+=("-o Banner=/bastion_banner.txt")
+		SSHD_OPT+=("-o Banner=$BANNER_FILE")
 		echo "> Banner enabled"
-		cat /bastion_banner.txt
+		cat "$BANNER_FILE"
 	else
 		echo "> Banner disabled"
 	fi
@@ -97,6 +142,8 @@ set_CA() {
 
 commmon_start() {
 	check_provision
+	check_dropins
+	check_mode
 	set_totp
 	set_CA
 	bastion_banner

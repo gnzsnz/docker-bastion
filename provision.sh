@@ -5,7 +5,9 @@
 # sshd bastion
 #
 # provisioning script for sshd bastion docker image. this script will provision
-# the bind mount $PWD/data:/data (host:container)
+# the bind mount $PWD/data:/data (host:container). provisioning pins the mode
+# named by SSH_MODE (default bastion) in the data dir. SSH_MODE=sftp also
+# creates data/jail with one private directory per user.
 #
 # docker run -it --rm --env-file .env \
 #  --hostname=bastion \
@@ -18,7 +20,11 @@ set -e
 
 # set container DATA directory variable
 DATA=/data
-PROVISIONED_HASH=/etc/ssh/bastion_provisioned_hash
+PROVISIONED_HASH=/etc/ssh/provisioned_hash
+LEGACY_HASH=/etc/ssh/bastion_provisioned_hash
+MODE_FILE=/etc/ssh/ssh_mode
+MODE_DIR=/usr/share/bastion/sshd_config.d
+SSH_MODE="${SSH_MODE:-bastion}"
 
 TOTP_URI2="&algorithm=SHA1&digits=6&period=30"
 
@@ -33,6 +39,35 @@ check_user_vars() {
 		echo "$USERS is not set"
 	fi
 	echo "$USERS"
+}
+
+check_mode() {
+	# validate SSH_MODE and refuse to change the mode of a provisioned data dir
+	case "$SSH_MODE" in
+	bastion) MODE_GROUP=ssh-bastion ;;
+	sftp) MODE_GROUP=sftponly ;;
+	*)
+		echo "> invalid SSH_MODE: $SSH_MODE"
+		exit 1
+		;;
+	esac
+
+	local existing=""
+	if [ -f "$DATA/$MODE_FILE" ]; then
+		read -r existing <"$DATA/$MODE_FILE" || true
+	elif [ -f "$DATA/etc/ssh/sshd_config" ]; then
+		existing=bastion
+	fi
+
+	if [ -n "$existing" ] && [ "$existing" != "$SSH_MODE" ]; then
+		echo "> data dir is provisioned for mode $existing, not $SSH_MODE. Use an empty data dir to switch mode."
+		exit 1
+	fi
+	echo "> SSH mode: $SSH_MODE"
+}
+
+is_provisioned() {
+	[ -f "$DATA/$PROVISIONED_HASH" ] || [ -f "$DATA/$LEGACY_HASH" ]
 }
 
 #
@@ -83,7 +118,7 @@ create_data_dir() {
 
 create_users() {
 
-	if [ -f "$DATA/$PROVISIONED_HASH" ]; then
+	if is_provisioned; then
 		# use files from DATA (there is something there)
 		cp -pv "$DATA/etc/passwd" "$DATA/etc/shadow" "$DATA/etc/group" /etc
 	fi
@@ -96,7 +131,7 @@ create_users() {
 				--shell "$USER_SHELL" \
 				--quiet \
 				--gecos "$_user" "$_user"
-			usermod -a -G ssh-bastion "$_user"
+			usermod -a -G "$MODE_GROUP" "$_user"
 			usermod -p '*' "$_user" # disable password login
 			echo "> User $_user created"
 		fi
@@ -112,7 +147,9 @@ create_users() {
 			# generate totp uri
 			SECRET=$(head -n1 "$_totp_ga")
 
-			[ -z "$TOTP_ISSUER" ] && TOTP_ISSUER='Bastion'
+			if [ -z "$TOTP_ISSUER" ]; then
+				if [ "$SSH_MODE" = sftp ]; then TOTP_ISSUER='SSH_SFTP'; else TOTP_ISSUER='Bastion'; fi
+			fi
 
 			TOTP_URI="otpauth://totp/$TOTP_ISSUER:$_user@bastion?secret=$SECRET&issuer=$TOTP_ISSUER"
 			TOTP_URI+=$TOTP_URI2
@@ -171,7 +208,7 @@ set_sshd_config() {
 		ln -sf ${DATA}/etc/ssh /etc/
 	else
 		# not provisioned, use container sshd config
-		cp -pvr /etc/ssh ${DATA}/etc/
+		cp -pvR /etc/ssh ${DATA}/etc/
 		mv /etc/ssh /etc/ssh-dist
 		# create link so sha256sum works with /etc/ssh/* files.
 		# this is required for container runtime sha256sum validation
@@ -194,12 +231,26 @@ set_sshd_config() {
 	chmod 600 "$DATA"/etc/ssh/ssh_host*key
 }
 
+set_mode() {
+	# install the sshd policy drop-in for SSH_MODE and record the mode
+	if [ ! -f "$MODE_DIR/${SSH_MODE}.conf" ]; then
+		echo "> no sshd policy for mode $SSH_MODE"
+		exit 1
+	fi
+	mkdir -p /etc/ssh/sshd_config.d
+	install -o root -g root -m 644 "$MODE_DIR/${SSH_MODE}.conf" /etc/ssh/sshd_config.d/
+	printf '%s\n' "$SSH_MODE" >"$MODE_FILE"
+	chown root:root "$MODE_FILE"
+	chmod 644 "$MODE_FILE"
+}
+
 set_checksum() {
 	# hash provisioned files, using /etc as root directory
 	# that's how the run container will see it
 	echo "> Hashing files: "
 	sha256sum /etc/passwd /etc/group \
 		/etc/shadow /etc/ssh/sshd_config \
+		/etc/ssh/sshd_config.d/*.conf "$MODE_FILE" \
 		/etc/ssh/ssh_host_*_key* >"$PROVISIONED_HASH"
 
 	# include host certificate
@@ -221,11 +272,36 @@ set_checksum() {
 	cat "$PROVISIONED_HASH" "${PROVISIONED_HASH}.sum"
 }
 
+create_jail() { # sftp mode only
+	# restore the caller's IFS on return
+	local IFS=','
+	# sshd refuses a chroot path that is not root-owned or is group/world writable
+	mkdir -p "$DATA/jail"
+	chown root:root "$DATA/jail"
+	chmod 755 "$DATA/jail"
+
+	for _user in $USERS; do
+		if ! id "$_user" >/dev/null 2>&1; then
+			echo "> No jail: user $_user does not exist"
+			continue
+		fi
+		if [ -e "$DATA/jail/$_user" ]; then
+			echo "> Jail exists for $_user"
+			continue
+		fi
+		mkdir "$DATA/jail/$_user"
+		chmod 700 "$DATA/jail/$_user"
+		chown "$_user:$(id -gn "$_user")" "$DATA/jail/$_user"
+		echo "> Jail created for $_user"
+	done
+}
+
 #
 echo "> Starting SSH Bastion 🏯 provisioning ... "
 
 echo "> Data dir: $DATA"
 #check_provision
+check_mode
 create_data_dir
 check_user_vars
 create_users
@@ -234,6 +310,8 @@ set_keys_permissions
 echo "> Autorized keys set"
 set_sshd_config
 echo "> sshd config set"
+set_mode
+echo "> SSH mode $SSH_MODE set"
 
 echo "> Host key 🔑 fingerprints"
 [ -f $DATA/etc/ssh/ssh_host_rsa_key ] && ssh-keygen -lf $DATA/etc/ssh/ssh_host_rsa_key
@@ -241,5 +319,10 @@ echo "> Host key 🔑 fingerprints"
 
 set_checksum
 echo "> Checksum set 🔑"
+
+if [ "$SSH_MODE" = sftp ]; then
+	create_jail
+	echo "> Jail set"
+fi
 
 echo "> SSH Bastion 🏯 provisioning completed ... "

@@ -3,6 +3,8 @@
 # https://www.ssh-audit.com/hardening_guides.html#ubuntu_24_04_lts
 
 Include /etc/ssh/sshd_config.d/*.conf
+# Mode policy comes from sshd_config.d/<mode>.conf. It is read first, so its
+# values win.
 
 Port 22
 ListenAddress 0.0.0.0
@@ -12,13 +14,7 @@ PermitTTY no
 X11Forwarding no
 PermitTunnel no
 GatewayPorts no
-# required for jump host to work
-AllowTcpForwarding yes
 AllowStreamLocalForwarding no
-AllowAgentForwarding yes
-
-# Prohibit launching any remote commands:
-ForceCommand /usr/sbin/nologin
 
 # Supported HostKey algorithms by order of preference.
 HostKey /etc/ssh/ssh_host_ed25519_key
@@ -27,9 +23,6 @@ HostKey /etc/ssh/ssh_host_rsa_key
 # RevokedKeys /etc/ssh/revoked_keys
 
 # session settings
-# setting it to 0 will prevent all shell, login and subsystem sessions while
-# still permitting forwarding.
-MaxSessions 0
 MaxAuthTries 3
 # start:rate:full
 MaxStartups 10:30:100
@@ -57,9 +50,6 @@ AuthenticationMethods publickey
 # LogLevel VERBOSE logs user's key fingerprint on login.
 # Needed to have a clear audit track of which key was using to log in.
 LogLevel VERBOSE
-
-# ssh-bastion group only
-AllowGroups ssh-bastion
 
 # Restrict supported key exchange, cipher, and MAC algorithms
 KexAlgorithms sntrup761x25519-sha512@openssh.com,gss-curve25519-sha256-,curve25519-sha256,curve25519-sha256@libssh.org,diffie-hellman-group18-sha512,diffie-hellman-group-exchange-sha256,gss-group16-sha512-,diffie-hellman-group16-sha512

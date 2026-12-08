@@ -12,6 +12,7 @@ Features:
 - Support for SSH certificate authority (CA)
 - Support for scp, sftp, rsync, port forwarding through bastion and from/to bastion.
 - Fully customizable.
+- Two modes in one image: SSH bastion (default) or chrooted SFTP server, selected with `SSH_MODE`. See [modes](#modes-bastion-and-sftp).
 
 ## Quick start
 
@@ -51,6 +52,8 @@ ssh -J devops@bastion:22222 devops@remote_host
 
 This is telling ssh to create an ssh connetion to the server specified with parameter `-J`, in this case `devops@bastion:22222` and once it's connected create another connection from `bastion` to `remote_host`. From the client's point of view, it looks like a direct connection to `remote_host`
 
+For an SFTP server instead of a bastion, see [Modes: bastion and SFTP](#modes-bastion-and-sftp).
+
 ### All the steps together
 
 We will clone the git repository to use it as a template and set our preferences.
@@ -84,7 +87,8 @@ The following variables are available in the .env file
 | SSH_LISTEN_PORT | 22222 | host external published port |
 | USERS | bastion | Coma separated list of users, ex USERS=bastion,devops. Provisioning script will create users defined in this variable |
 | USER_SHELL | /usr/sbin/nologin | mandatory, required to set user shell |
-| BANNER_ENABLED | no | Enable SSH banner, by default display bastion_banner.tx. To change the banner you need to add a mount point `-v path/to/new_banner.txt:/bastion_banner.txt |
+| SSH_MODE | bastion | `bastion` or `sftp`. Set at provision and pinned in the data dir; the container refuses to start with another value. To switch, provision an empty data dir. See [modes](#modes-bastion-and-sftp). |
+| BANNER_ENABLED | no | Enable SSH banner, by default display bastion_banner.tx. To change the banner you need to add a mount point `-v path/to/new_banner.txt:/bastion_banner.txt`. In sftp mode the container shows `/sftp_banner.txt` instead, replaced the same way (`-v path/to/new_banner.txt:/sftp_banner.txt`). |
 | TOTP_ENABLED | no | Enable TOTP, works with google authenticator or MS authenticator |
 | TOTP_ISSUER | Bastion | Description for TOTP applciation |
 | TOTP_QR_ENCODE | UTF8 | encoding for the TOTP URI QR, uses qrencoder |
@@ -142,13 +146,16 @@ Before you can use a container you need to provision the `./data` host directory
 
 - create users, based on `USERS` env variable
 - assign a shell to users, by definition users don't log into a SSH bastion, so leave `/usr/sbin/nologin` default unless you know what you are doing.
+- set the access group for the mode (`ssh-bastion`, or `sftponly` when `SSH_MODE=sftp`); in sftp mode also create `data/jail`, see [modes](#modes-bastion-and-sftp).
 - sets data directory with:
   - /data/etc/passwd + shadow + group , based on users created
   - /data/etc/ssh/* , store ssh config and host keys
+  - /data/etc/ssh/sshd_config.d/<mode>.conf , sshd policy for the mode
+  - /data/etc/ssh/ssh_mode , the provisioned mode
   - /data/home/*/.ssh/authorized_keys --> sets authorized_keys permissions
 - Create a provisioned hash signature
   - /etc/passwd + /etc/shadow + authorized_keys
-  - /data/etc/ssh/bastion_provisioned_hash
+  - /data/etc/ssh/provisioned_hash (images before this change used `bastion_provisioned_hash`, which the container still accepts)
   - signatures are verified on every start by entrypoint script.
 - If `./data` bind mount is already provisioned it will use existing files
 
@@ -200,6 +207,80 @@ Provisioning keeps an existing `data/etc/ssh/sshd_config`, so changes to the ima
 
 Skipping this is safe. The warnings are cosmetic.
 
+The bastion policy (forwarding, sessions, allowed group) now lives in `data/etc/ssh/sshd_config.d/bastion.conf`, written by the provision script. Existing deployments need no action: the container starts with the old `bastion_provisioned_hash` file and no mode marker, and runs as bastion.
+
+## Modes: bastion and SFTP
+
+The same image runs in one of two modes, chosen with `SSH_MODE` at provision time.
+
+### Choosing a mode
+
+| Mode | Users can | Group (gid) | Provision creates |
+| --- | --- | --- | --- |
+| `bastion` | jump (`-J`), forward ports, `scp`/`sftp` to remote hosts. No shell. | `ssh-bastion` (59999) | nothing extra |
+| `sftp` | upload and download files inside their own jail directory only. No shell, no `-J`, no port or agent forwarding. | `sftponly` (59998) | `data/jail` |
+
+Unset `SSH_MODE` means `bastion`, so existing deployments are unchanged. The image carries both policies as `sshd_config.d/bastion.conf` and `sftp.conf`; provision installs the one for the chosen mode.
+
+### SFTP mode and the jail
+
+1. Set `SSH_MODE=sftp` and `USERS` in `.env`.
+2. Put `authorized_keys` in `data/home/<user>/.ssh/` as in [provision](#provision).
+3. Run provision with the same command as in [provision](#provision):
+
+   ```bash
+   docker run -it --rm --env-file .env \
+     -v $PWD/data:/data \
+     gnzsnz/bastion /provision.sh
+   ```
+
+4. In `docker-compose.yml` uncomment the jail mount `- $PWD/data/jail:/jail` (read-write, unlike the other mounts).
+5. `docker compose up -d`
+
+The provisioned layout:
+
+```text
+data/jail                root:root  755   chroot root, sshd requires root-owned, not group or world writable
+data/jail/<user>         <user>     700   private upload area, created only when missing
+```
+
+Inside the container `/jail` is the chroot, and each user starts in `/<user>`. Re-running provision keeps existing user dirs and their files and only adds missing ones. The jail holds user data, so back it up like `data/home`. The container exits 1 with `/jail is missing` when the mount is absent.
+
+Client example:
+
+```bash
+sftp -P 22222 devops@host
+# inside the sftp session
+put file.gz
+get file.gz
+pwd    # prints /devops
+```
+
+In this mode `ssh host cmd`, `-J` and `-L` are refused.
+
+### Switching mode
+
+The mode is pinned at provision. Provision writes it to `/data/etc/ssh/ssh_mode`, and that file is part of the provisioned hash. Starting the container with an `SSH_MODE` that differs from the marker exits 1 with `does not match provisioned mode`. Running provision with a different `SSH_MODE` on a provisioned data dir exits 1 with `provisioned for mode <x>`.
+
+To switch, use a new empty data dir:
+
+1. Set `SSH_MODE` in `.env`.
+2. Run provision on the empty data dir.
+3. Copy `authorized_keys` and any other file you keep into the new data dir.
+4. Start the container.
+
+Both policies in `sshd_config.d` would be read together, so one data dir cannot hold both modes. An existing deployment with no marker is `bastion`.
+
+### Migrating from docker-sftp
+
+The old `docker-sftp` project was never published. To move its deployment to this image:
+
+- Use this image with `SSH_MODE=sftp` and a new, empty data dir.
+- Provision creates the users and uids again. Run `chown -R` on copied jail content to the new owner (compare `data/etc/passwd`).
+- The group is `sftponly` (59998) now. The old group was 59999.
+- `authorized_keys` are read only from `data/home/<user>/.ssh/authorized_keys`. The old `/etc/ssh/authorized_keys/%u` path is gone.
+- The old project is not maintained after this. Retire it.
+
 ## Run the container
 
 Edit the docker-compose.yml file, the default values should work just fine. You can define a DNS or 'extra_hosts', this will allow SSH clients to use server names rather than IP addresses.
@@ -236,13 +317,18 @@ services:
       - SSHD_HOST_CERT=${SSHD_HOST_CERT}
       - SSHD_USER_CA=${SSHD_USER_CA}
       - BANNER_ENABLED=${BANNER_ENABLED}
+      - SSH_MODE=${SSH_MODE}
     volumes:
       - $PWD/data/etc/passwd:/etc/passwd:ro
       - $PWD/data/etc/shadow:/etc/shadow:ro
       - $PWD/data/etc/group:/etc/group:ro
       - $PWD/data/etc/ssh:/etc/ssh:ro
       - $PWD/data/home:/home:ro
+      # sftp mode only, read-write:
+      # - $PWD/data/jail:/jail
 ```
+
+In sftp mode, uncomment the jail mount.
 
 Verify that everything has been set correctly (did you set .env file?)
 
@@ -265,7 +351,7 @@ If you modify the data directory manually, you might need to run again the provi
 
 You can change the behavior of bastion by setting parameters on the command line or `command` element in `docker-compose.yml` any valid [sshd](https://manpages.ubuntu.com/manpages/resolute/en/man8/sshd.8.html) option will work. The sample docker file above includes a line to allow X forwarding --> `command: ["-o ForwardX11=yes "]`.
 
-Another option is to include additional configuration in `/data/etc/ssh/sshd_config.d/` as bastion will read those files.
+Another option is to include additional configuration in `/data/etc/ssh/sshd_config.d/` as bastion will read those files. Provision writes `bastion.conf` into that directory, so name extra files differently and do not edit `bastion.conf`. Provision hashes every `*.conf` there: add or edit drop-ins before provisioning, or re-run provision after a change, or the container refuses to start.
 
 ## User Access
 

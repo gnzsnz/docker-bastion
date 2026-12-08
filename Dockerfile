@@ -23,6 +23,7 @@ RUN if [ -n "$APT_PROXY" ]; then \
       userdel -rf ubuntu \
     ;fi && \
     groupadd -g 59999 ssh-bastion && \
+    groupadd -g 59998 sftponly && \
     cp /etc/ssh/sshd_config /etc/ssh/sshd_config-dist && \
     awk '$5 >= 3071' /etc/ssh/moduli > /etc/ssh/moduli.secure && \
     mv /etc/ssh/moduli.secure /etc/ssh/moduli && \
@@ -33,9 +34,11 @@ RUN if [ -n "$APT_PROXY" ]; then \
     rm /etc/ssh/ssh_host_*key*
 
 COPY sshd_config /etc/ssh/
+COPY sshd_config.d/ /usr/share/bastion/sshd_config.d/
 COPY entrypoint.sh /
 COPY provision.sh /
 COPY bastion_banner.txt /
+COPY sftp_banner.txt /
 
 # hadolint ignore=DL3025
 HEALTHCHECK --interval=30m --timeout=15s --start-period=10s \
