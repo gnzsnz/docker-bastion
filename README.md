@@ -123,6 +123,19 @@ You can find ready-to-use bastion images in [docker hub](https://hub.docker.com/
 - The image moves to the next Ubuntu LTS when that LTS ships its first point release (`.1`), the point where Ubuntu opens upgrades between LTS releases.
 - Images tagged `-noble` were published before the single-LTS policy. They stay on Docker Hub and GHCR, but they are frozen: they get no rebuilds and no security updates. Move to a `-resolute` tag or `latest`.
 
+## Releasing
+
+Maintainer notes. The "Release" workflow runs monthly (05:40 UTC on the 1st). You can also run it by hand from the Actions tab, on `master`. Leave the version empty to get the next `YYMM.N`.
+
+The workflow runs the integration tests first and stops on failure. On green it commits `chore(release): YYMM.N` to GitHub `master`, tags it, creates the GitHub release, publishes the image, and closes the open bot issues.
+
+Then pull the bump back into Gitea, before the next go-public push (otherwise the push is a non-fast-forward):
+
+```bash
+git pull origin master
+git push gitea master
+```
+
 ## Provision
 
 Before you can use a container you need to provision the `./data` host directory with the necessary data. This can be acomplished by running the provision script. The `/data` directory contains all the config needed by SSH, host and user keys plus user access. Provision script will perform the following tasks:

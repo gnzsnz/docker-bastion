@@ -3,6 +3,17 @@ name: OpenSSH Bastion Docker Image Publishing
 on:
   release:
     types: [published]
+  workflow_call:
+    inputs:
+      ref:
+        description: Git ref to build; empty means the default ref
+        type: string
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+  packages: write
 
 env:
   IMAGE_NAME: gnzsnz/bastion
@@ -16,6 +27,8 @@ jobs:
 
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
 
       - name: Get enviroment variables
         run: |
@@ -39,6 +52,10 @@ jobs:
           images: |
             ${{ env.IMAGE_NAME }}
             ghcr.io/${{ env.IMAGE_NAME }}
+          # Version tag comes from .env-dist, not from the git ref: when
+          # release.yml calls this workflow the ref is the master branch.
+          tags: |
+            type=raw,value=${{ env.IMAGE_VERSION }}
           flavor: |
             latest=true
             suffix=-${{ env.BASE_VERSION }},onlatest=false
