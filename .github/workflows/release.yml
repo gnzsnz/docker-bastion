@@ -1,0 +1,140 @@
+name: Release
+
+on:
+  schedule:
+    # monthly, after the 04:20 UTC update checkers
+    - cron: '40 5 1 * *'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to release; leave empty for the next YYMM.N
+        type: string
+        required: false
+
+permissions: {}
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  start:
+    name: Capture start time
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    outputs:
+      started_at: ${{ steps.time.outputs.started_at }}
+    steps:
+      - name: Record start time
+        id: time
+        run: echo "started_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+
+  test:
+    name: Integration tests
+    if: github.ref == 'refs/heads/master'
+    needs: start
+    permissions:
+      contents: read
+    uses: ./.github/workflows/docker-build-n-test.yml
+
+  release:
+    name: Bump, tag and release
+    if: github.ref == 'refs/heads/master'
+    needs: [start, test]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: master
+          fetch-depth: 0
+
+      - name: Compute version
+        id: version
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          yymm="${YYMM:-$(date -u +%y%m)}"
+          if [ -n "${INPUT_VERSION:-}" ]; then
+            if ! [[ "${INPUT_VERSION}" =~ ^[0-9]{4}\.[1-9][0-9]*$ ]]; then
+              echo "> invalid version"
+              exit 1
+            fi
+            version="${INPUT_VERSION}"
+          else
+            last=$(git tag -l "${yymm}.*" | grep -E "^${yymm}\.[1-9][0-9]*$" | sed 's/.*\.//' | sort -n | tail -1 || true)
+            if [ -z "${last}" ]; then
+              version="${yymm}.1"
+            else
+              version="${yymm}.$((last + 1))"
+            fi
+          fi
+          if git rev-parse -q --verify "refs/tags/${version}" > /dev/null; then
+            echo "> tag exists"
+            exit 1
+          fi
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+
+      - name: Bump version, commit and tag
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          sed -i "s/^IMAGE_VERSION=.*/IMAGE_VERSION=${VERSION}/" .env-dist
+          grep -qx "IMAGE_VERSION=${VERSION}" .env-dist
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "chore(release): ${VERSION}"
+          git tag "${VERSION}"
+          git push --atomic origin HEAD:master "${VERSION}"
+
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          gh release create "${VERSION}" --verify-tag --title "${VERSION}" --generate-notes
+
+  publish:
+    name: Publish image
+    if: github.ref == 'refs/heads/master'
+    needs: release
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/docker-publish.yml
+    with:
+      ref: ${{ needs.release.outputs.version }}
+    secrets: inherit
+
+  close-issues:
+    name: Close bot issues
+    if: github.ref == 'refs/heads/master'
+    needs: [start, release, publish]
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    env:
+      GH_REPO: ${{ github.repository }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      IMAGE_NAME: gnzsnz/bastion
+      VERSION: ${{ needs.release.outputs.version }}
+      STARTED_AT: ${{ needs.start.outputs.started_at }}
+    steps:
+      - name: Close open bot issues
+        run: |
+          set -euo pipefail
+          numbers=$(gh issue list --state open --limit 200 --json number,title,createdAt \
+            | jq -r --arg a "dpkg updates found ${IMAGE_NAME}:" \
+              --arg b "Base images updates found for ${IMAGE_NAME}:latest:" \
+              --arg started "${STARTED_AT}" \
+              '.[] | select((.title|startswith($a) or startswith($b)) and .createdAt < $started) | .number')
+          for n in ${numbers}; do
+            gh issue close "$n" --reason completed \
+              --comment "Released ${VERSION}: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          done

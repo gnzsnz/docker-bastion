@@ -1,11 +1,16 @@
 name: OpenSSH Bastion Docker Image CI
 
 on:
+  workflow_call:
   workflow_dispatch:
   push:
     branches: [ "master" ]
   pull_request:
     branches: [ "master" ]
+
+permissions:
+  contents: read
+
 env:
   USER: bastion
   IMAGE_NAME: gnzsnz/bastion
