@@ -14,9 +14,6 @@ jobs:
   checkupdate:
       name: Check for dpkg updates
       runs-on: ubuntu-latest
-      strategy:
-        matrix:
-          image_os: [noble, resolute]
 
       steps:
         - name: Checkout
@@ -33,7 +30,7 @@ jobs:
           id: check_update
           run: |
             # image to use
-            _image=${{ env.IMAGE_NAME }}:${{ env.IMAGE_VERSION }}-${{ matrix.image_os }}
+            _image=${{ env.IMAGE_NAME }}:${{ env.IMAGE_VERSION }}-${{ env.BASE_VERSION }}
             # command to run
             _run="dpkg -s ${{ env.SEARCH_FOR }} | grep '${{ env.SEARCH_TERM }}'|sha512sum"
             _run_out="dpkg -s ${{ env.SEARCH_FOR }} | grep '${{ env.SEARCH_TERM }}'"
@@ -71,7 +68,7 @@ jobs:
           env:
             GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           run: |
-            _title="dpkg updates found ${{ env.IMAGE_NAME }}:${{ env.IMAGE_VERSION }}-${{ matrix.image_os }}"
+            _title="dpkg updates found ${{ env.IMAGE_NAME }}:${{ env.IMAGE_VERSION }}-${{ env.BASE_VERSION }}"
             _body="updates found, review differences: \n ${{ steps.check_update.outputs.current_out }}  \n\n ${{ steps.check_update.outputs.new_out }}"
 
             if [ $(gh issue list -S "in:title $_title" | wc -l) -gt 0 ]; then
