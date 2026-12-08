@@ -7,7 +7,6 @@ on:
 
 env:
     IMAGE_NAME: gnzsnz/bastion:latest
-    BASE_IMAGE: ubuntu:resolute
     PLATFORMS: linux/amd64,linux/arm64
 
 jobs:
@@ -17,11 +16,21 @@ jobs:
           needs-updating: ${{ steps.check.outputs.needs-updating }}
         steps:
 
+          - name: Checkout
+            uses: actions/checkout@v7
+
+          - name: Get enviroment variables
+            run: |
+              grep -v '#' .env-dist | grep '=' > .env
+              while IFS= read -r line; do
+                  echo $line >> $GITHUB_ENV ;
+              done < .env
+
           - name: Check if update available
             id: check
             uses: lucacome/docker-image-update-checker@v3
             with:
-              base-image: ${{ env.BASE_IMAGE }}
+              base-image: ubuntu:${{ env.BASE_VERSION }}
               image: ${{ env.IMAGE_NAME}}
               platforms: ${{ env.PLATFORMS }}
 
