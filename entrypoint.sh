@@ -8,6 +8,7 @@
 # takes '-o' sshd option parameters. or run a command in container, ex:
 # docker run -it gnzsnz/bastion bash
 # at start it refuses to run when SSH_MODE differs from the provisioned mode.
+# the banner file follows the mode.
 #
 ###############################################################################
 
@@ -17,6 +18,7 @@ DAEMON=sshd
 PROVISON=/etc/ssh/provisioned_hash
 LEGACY_PROVISION=/etc/ssh/bastion_provisioned_hash
 MODE_FILE=/etc/ssh/ssh_mode
+BANNER_FILE=/bastion_banner.txt
 declare -a SSHD_OPT
 
 stop() {
@@ -83,14 +85,19 @@ check_mode() {
 		exit 1
 	fi
 	echo "> SSH mode: $mode"
+	BANNER_FILE="/${mode}_banner.txt"
+	if [ "$mode" == "sftp" ] && [ ! -d /jail ]; then
+		echo "> /jail is missing. Mount data/jail at /jail. 🔒 exiting ..."
+		exit 1
+	fi
 }
 
 bastion_banner() {
 	# show banner
 	if [ "$BANNER_ENABLED" == "yes" ]; then
-		SSHD_OPT+=("-o Banner=/bastion_banner.txt")
+		SSHD_OPT+=("-o Banner=$BANNER_FILE")
 		echo "> Banner enabled"
-		cat /bastion_banner.txt
+		cat "$BANNER_FILE"
 	else
 		echo "> Banner disabled"
 	fi

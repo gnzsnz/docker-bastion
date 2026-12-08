@@ -27,9 +27,12 @@ services:
       - SSHD_HOST_CERT=${SSHD_HOST_CERT}
       - SSHD_USER_CA=${SSHD_USER_CA}
       - BANNER_ENABLED=${BANNER_ENABLED}
+      - SSH_MODE=${SSH_MODE}
     volumes:
       - $PWD/data/etc/passwd:/etc/passwd:ro
       - $PWD/data/etc/shadow:/etc/shadow:ro
       - $PWD/data/etc/group:/etc/group:ro
       - $PWD/data/etc/ssh:/etc/ssh:ro
       - $PWD/data/home:/home:ro
+      # sftp mode only, read-write:
+      # - $PWD/data/jail:/jail

@@ -6,7 +6,8 @@
 #
 # provisioning script for sshd bastion docker image. this script will provision
 # the bind mount $PWD/data:/data (host:container). provisioning pins the mode
-# named by SSH_MODE (default bastion) in the data dir.
+# named by SSH_MODE (default bastion) in the data dir. SSH_MODE=sftp also
+# creates data/jail with one private directory per user.
 #
 # docker run -it --rm --env-file .env \
 #  --hostname=bastion \
@@ -43,7 +44,8 @@ check_user_vars() {
 check_mode() {
 	# validate SSH_MODE and refuse to change the mode of a provisioned data dir
 	case "$SSH_MODE" in
-	bastion | sftp) ;;
+	bastion) MODE_GROUP=ssh-bastion ;;
+	sftp) MODE_GROUP=sftponly ;;
 	*)
 		echo "> invalid SSH_MODE: $SSH_MODE"
 		exit 1
@@ -129,7 +131,7 @@ create_users() {
 				--shell "$USER_SHELL" \
 				--quiet \
 				--gecos "$_user" "$_user"
-			usermod -a -G ssh-bastion "$_user"
+			usermod -a -G "$MODE_GROUP" "$_user"
 			usermod -p '*' "$_user" # disable password login
 			echo "> User $_user created"
 		fi
@@ -145,7 +147,9 @@ create_users() {
 			# generate totp uri
 			SECRET=$(head -n1 "$_totp_ga")
 
-			[ -z "$TOTP_ISSUER" ] && TOTP_ISSUER='Bastion'
+			if [ -z "$TOTP_ISSUER" ]; then
+				if [ "$SSH_MODE" = sftp ]; then TOTP_ISSUER='SSH_SFTP'; else TOTP_ISSUER='Bastion'; fi
+			fi
 
 			TOTP_URI="otpauth://totp/$TOTP_ISSUER:$_user@bastion?secret=$SECRET&issuer=$TOTP_ISSUER"
 			TOTP_URI+=$TOTP_URI2
@@ -268,6 +272,30 @@ set_checksum() {
 	cat "$PROVISIONED_HASH" "${PROVISIONED_HASH}.sum"
 }
 
+create_jail() { # sftp mode only
+	# restore the caller's IFS on return
+	local IFS=','
+	# sshd refuses a chroot path that is not root-owned or is group/world writable
+	mkdir -p "$DATA/jail"
+	chown root:root "$DATA/jail"
+	chmod 755 "$DATA/jail"
+
+	for _user in $USERS; do
+		if ! id "$_user" >/dev/null 2>&1; then
+			echo "> No jail: user $_user does not exist"
+			continue
+		fi
+		if [ -e "$DATA/jail/$_user" ]; then
+			echo "> Jail exists for $_user"
+			continue
+		fi
+		mkdir "$DATA/jail/$_user"
+		chmod 700 "$DATA/jail/$_user"
+		chown "$_user:$(id -gn "$_user")" "$DATA/jail/$_user"
+		echo "> Jail created for $_user"
+	done
+}
+
 #
 echo "> Starting SSH Bastion 🏯 provisioning ... "
 
@@ -291,5 +319,10 @@ echo "> Host key 🔑 fingerprints"
 
 set_checksum
 echo "> Checksum set 🔑"
+
+if [ "$SSH_MODE" = sftp ]; then
+	create_jail
+	echo "> Jail set"
+fi
 
 echo "> SSH Bastion 🏯 provisioning completed ... "
