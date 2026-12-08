@@ -92,7 +92,7 @@ The following variables are available in the .env file
 | SSHD_HOST_CERT | '/etc/ssh/ssh_host_ed25519_key-cert.pub' | CA signed host certificate. You will need to copy it into ./data/etc/ssh directory |
 | SSHD_USER_CA | '/etc/ssh/user_ca.pub' | public CA key. You will need to copy it into ./data/etc/ssh directory |
 | IMAGE_VERSION |  | Used during build to tag the image. |
-| BASE_VERSION | jammy | Ubuntu base image. Used during build. |
+| BASE_VERSION | resolute | Ubuntu LTS codename used as base image. Used during build. See [Supported versions](#supported-versions). |
 
 After you have set your .env file check that the configuration is correct.
 
@@ -115,6 +115,13 @@ docker compose build
 If defined `APT_PROXY` will be used during build time to speed up the build.
 
 You can find ready-to-use bastion images in [docker hub](https://hub.docker.com/r/gnzsnz/bastion) and [github container registry](https://github.com/gnzsnz/docker-bastion/pkgs/container/bastion). The docker compose file provided as an example will pull the image from docker hub.
+
+## Supported versions
+
+- The image is built on the latest Ubuntu LTS, set by `BASE_VERSION` in `.env-dist` (today `resolute`, Ubuntu 26.04), for `linux/amd64` and `linux/arm64`. It has one variant only.
+- Tags are `<IMAGE_VERSION>-<BASE_VERSION>`, for example `2612.1-resolute`, and `latest`, which always points at the newest release.
+- The image moves to the next Ubuntu LTS when that LTS ships its first point release (`.1`), the point where Ubuntu opens upgrades between LTS releases.
+- Images tagged `-noble` were published before the single-LTS policy. They stay on Docker Hub and GHCR, but they are frozen: they get no rebuilds and no security updates. Move to a `-resolute` tag or `latest`.
 
 ## Provision
 
@@ -158,6 +165,28 @@ Once the provision script is run, data directory will have all the data required
 
 The provision script will create a hash signature, so if you modify data/etc content you might need to re-run the provision script.
 
+### Upgrading an existing deployment
+
+Provisioning keeps an existing `data/etc/ssh/sshd_config`, so changes to the image's `sshd_config` do not reach deployments that were provisioned earlier. Newer images exempt loopback from sshd per-source penalties (the container health check connects to port 22 from `127.0.0.1` and otherwise logs a penalty warning). To get the same on an existing deployment:
+
+1. Add this line to `data/etc/ssh/sshd_config`, next to the other `PerSource*` settings:
+
+   ```text
+   PerSourcePenaltyExemptList 127.0.0.1/32
+   ```
+
+2. Re-run the provision script, to refresh the checksum the container verifies at start:
+
+   ```bash
+   docker run -it --rm --env-file .env \
+     -v $PWD/data:/data \
+     gnzsnz/bastion /provision.sh
+   ```
+
+3. Restart the container. The option needs OpenSSH 9.8 or newer, which every image on the supported LTS has.
+
+Skipping this is safe. The warnings are cosmetic.
+
 ## Run the container
 
 Edit the docker-compose.yml file, the default values should work just fine. You can define a DNS or 'extra_hosts', this will allow SSH clients to use server names rather than IP addresses.
@@ -171,7 +200,6 @@ services:
       platforms:
         - "linux/amd64"
         - "linux/arm64"
-        - "linux/arm/v7"
       args:
         APT_PROXY: ${APT_PROXY}
         BASE_VERSION: ${BASE_VERSION}
@@ -222,13 +250,13 @@ docker compose up -d; docker-compose logs -f
 
 If you modify the data directory manually, you might need to run again the provision script. This will generate updated checksums that will pass validation during start-up.
 
-You can change the behavior of bastion by setting parameters on the command line or `command` element in `docker-compose.yml` any valid [sshd](https://manpages.ubuntu.com/manpages/jammy/en/man8/sshd.8.html) option will work. The sample docker file above includes a line to allow X forwarding --> `command: ["-o ForwardX11=yes "]`.
+You can change the behavior of bastion by setting parameters on the command line or `command` element in `docker-compose.yml` any valid [sshd](https://manpages.ubuntu.com/manpages/resolute/en/man8/sshd.8.html) option will work. The sample docker file above includes a line to allow X forwarding --> `command: ["-o ForwardX11=yes "]`.
 
 Another option is to include additional configuration in `/data/etc/ssh/sshd_config.d/` as bastion will read those files.
 
 ## User Access
 
-Bastion follows OpenSSH [authentication](https://manpages.ubuntu.com/manpages/jammy/en/man8/sshd.8.html#authentication). Typically you need to setup user `authorized_keys` file with the public key for each user. A simpler approach for managing `authorized_keys` file point of view is to set up a certificate authority (CA). This requires extra steps to generate and manage the certificates but does not require a line in `authorized_keys` file, nor a `known_host` record for each host. See the section on [certificate authorities](#use-a-certificate-authority).
+Bastion follows OpenSSH [authentication](https://manpages.ubuntu.com/manpages/resolute/en/man8/sshd.8.html#authentication). Typically you need to setup user `authorized_keys` file with the public key for each user. A simpler approach for managing `authorized_keys` file point of view is to set up a certificate authority (CA). This requires extra steps to generate and manage the certificates but does not require a line in `authorized_keys` file, nor a `known_host` record for each host. See the section on [certificate authorities](#use-a-certificate-authority).
 
 To add more users, the easiest option is to edit your .env file, set USERS and run provision mode again. It will add to the existing /etc/passwd file and set the authorized keys.
 
@@ -418,11 +446,11 @@ You will probably want to pair SSH bastion with fail2ban or a fail2ban container
 ## References
 
 - OpenSSH
-  - [sshd](https://manpages.ubuntu.com/manpages/jammy/en/man8/sshd.8.html)
-  - [sshd_config](https://manpages.ubuntu.com/manpages/jammy/en/man5/sshd_config.5.html)
-  - [ssh](https://manpages.ubuntu.com/manpages/jammy/en/man1/ssh.1.html)
-  - [ssh_config](https://manpages.ubuntu.com/manpages/jammy/en/man5/ssh_config.5.html)
-  - [ssh-keygen](https://manpages.ubuntu.com/manpages/jammy/en/man1/ssh-keygen.1.html)
+  - [sshd](https://manpages.ubuntu.com/manpages/resolute/en/man8/sshd.8.html)
+  - [sshd_config](https://manpages.ubuntu.com/manpages/resolute/en/man5/sshd_config.5.html)
+  - [ssh](https://manpages.ubuntu.com/manpages/resolute/en/man1/ssh.1.html)
+  - [ssh_config](https://manpages.ubuntu.com/manpages/resolute/en/man5/ssh_config.5.html)
+  - [ssh-keygen](https://manpages.ubuntu.com/manpages/resolute/en/man1/ssh-keygen.1.html)
 
 - Other bastion containers
   - https://github.com/panubo/docker-sshd/

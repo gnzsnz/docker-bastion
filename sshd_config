@@ -1,5 +1,5 @@
 # https://infosec.mozilla.org/guidelines/openssh
-# https://manpages.ubuntu.com/manpages/jammy/en/man5/sshd_config.5.html
+# https://manpages.ubuntu.com/manpages/resolute/en/man5/sshd_config.5.html
 # https://www.ssh-audit.com/hardening_guides.html#ubuntu_24_04_lts
 
 Include /etc/ssh/sshd_config.d/*.conf
@@ -35,6 +35,10 @@ MaxAuthTries 3
 MaxStartups 10:30:100
 PerSourceMaxStartups 1
 PerSourceNetBlockSize 32:128
+# Exempt loopback from per-source penalties: the container HEALTHCHECK connects
+# to port 22 without an SSH handshake and would log a penalty warning.
+# Needs OpenSSH 9.8 or newer.
+PerSourcePenaltyExemptList 127.0.0.1/32
 LoginGraceTime 30
 
 

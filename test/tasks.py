@@ -11,7 +11,7 @@ from invoke.collection import Collection
 
 # prepare environment variables
 os.environ["BASTION_USER"] = os.getenv("BASTION_USER", "bastion")
-os.environ["IMAGE_VERSION"] = os.getenv("IMAGE_VERSION", "2506.01")
+os.environ["IMAGE_VERSION"] = os.getenv("IMAGE_VERSION", "2612.1")
 os.environ["BASE_VERSION"] = os.getenv("BASE_VERSION", "resolute")
 os.environ["IMAGE_NAME"] = os.getenv("IMAGE_NAME", "gnzsnz/bastion")
 os.environ["SERVER_PORT"] = os.getenv("SERVER_PORT", "2022")
