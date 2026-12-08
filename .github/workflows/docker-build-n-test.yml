@@ -22,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [ubuntu-latest, ubuntu-24.04-arm]  # amd64, arm64 native
+        runner: [ubuntu-latest, ubuntu-26.04-arm]  # amd64, arm64 native
 
     runs-on: ${{ matrix.runner }}
 

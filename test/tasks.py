@@ -203,9 +203,9 @@ def test_running_ssh(context):
     Test if the SSH server is running and accessible.
     """
     tasks = [
-        f"""timeout 1 bash -c '</dev/tcp/0.0.0.0/{os.environ["SSH_LISTEN_PORT"]} && echo "SSH Bastion running" || echo "Bastion Port is closed"' || echo "Bastion Connection timeout"
+        f"""timeout 1 bash -c '</dev/tcp/0.0.0.0/{os.environ["SSH_LISTEN_PORT"]}' && echo "SSH Bastion running" || {{ echo "Bastion port closed or connection timeout"; exit 1; }}
         """,
-        f"""timeout 1 bash -c '</dev/tcp/0.0.0.0/{os.environ["SERVER_PORT"]} && echo "SSH Server running" || echo "SSH Port is closed"' || echo "SSH Connection timeout"
+        f"""timeout 1 bash -c '</dev/tcp/0.0.0.0/{os.environ["SERVER_PORT"]}' && echo "SSH Server running" || {{ echo "SSH Server port closed or connection timeout"; exit 1; }}
         """,
     ]
     print("Testing SSH connection to bastion host...")
