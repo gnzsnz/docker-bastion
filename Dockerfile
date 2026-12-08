@@ -47,5 +47,5 @@ CMD ["/usr/sbin/sshd", "-D", "-e"]
 LABEL org.opencontainers.image.source=https://github.com/gnzsnz/docker-bastion.git
 LABEL org.opencontainers.image.url=https://hub.docker.com/r/gnzsnz/bastion
 LABEL org.opencontainers.image.description="OpenSSH Bastion container"
-LABEL org.opencontainers.image.licenses=MIT
+LABEL org.opencontainers.image.licenses=Apache-2.0
 LABEL org.opencontainers.image.version=${IMAGE_VERSION}-${BASE_VERSION}

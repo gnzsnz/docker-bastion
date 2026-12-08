@@ -1,5 +1,5 @@
 # https://infosec.mozilla.org/guidelines/openssh
-# https://manpages.ubuntu.com/manpages/jammy/en/man5/sshd_config.5.html
+# https://manpages.ubuntu.com/manpages/resolute/en/man5/sshd_config.5.html
 # https://www.ssh-audit.com/hardening_guides.html#ubuntu_24_04_lts
 
 Include /etc/ssh/sshd_config.d/*.conf
