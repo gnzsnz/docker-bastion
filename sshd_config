@@ -35,6 +35,10 @@ MaxAuthTries 3
 MaxStartups 10:30:100
 PerSourceMaxStartups 1
 PerSourceNetBlockSize 32:128
+# Exempt loopback from per-source penalties: the container HEALTHCHECK connects
+# to port 22 without an SSH handshake and would log a penalty warning.
+# Needs OpenSSH 9.8 or newer.
+PerSourcePenaltyExemptList 127.0.0.1/32
 LoginGraceTime 30
 
 
