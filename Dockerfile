@@ -39,7 +39,7 @@ COPY bastion_banner.txt /
 
 # hadolint ignore=DL3025
 HEALTHCHECK --interval=30m --timeout=15s --start-period=10s \
-  CMD timeout 1 bash -c '</dev/tcp/0.0.0.0/22 && echo "SSH Bastion running" || echo "Port is closed"' || echo "Connection timeout"
+  CMD timeout 1 bash -c '</dev/tcp/0.0.0.0/22' && echo "SSH Bastion running" || { echo "Port closed or connection timeout"; exit 1; }
 
 ENTRYPOINT ["/entrypoint.sh"]
 CMD ["/usr/sbin/sshd", "-D", "-e"]
