@@ -145,10 +145,12 @@ Before you can use a container you need to provision the `./data` host directory
 - sets data directory with:
   - /data/etc/passwd + shadow + group , based on users created
   - /data/etc/ssh/* , store ssh config and host keys
+  - /data/etc/ssh/sshd_config.d/<mode>.conf , sshd policy for the mode
+  - /data/etc/ssh/ssh_mode , the provisioned mode
   - /data/home/*/.ssh/authorized_keys --> sets authorized_keys permissions
 - Create a provisioned hash signature
   - /etc/passwd + /etc/shadow + authorized_keys
-  - /data/etc/ssh/bastion_provisioned_hash
+  - /data/etc/ssh/provisioned_hash (images before this change used `bastion_provisioned_hash`, which the container still accepts)
   - signatures are verified on every start by entrypoint script.
 - If `./data` bind mount is already provisioned it will use existing files
 
@@ -199,6 +201,8 @@ Provisioning keeps an existing `data/etc/ssh/sshd_config`, so changes to the ima
 3. Restart the container. The option needs OpenSSH 9.8 or newer, which every image on the supported LTS has.
 
 Skipping this is safe. The warnings are cosmetic.
+
+The bastion policy (forwarding, sessions, allowed group) now lives in `data/etc/ssh/sshd_config.d/bastion.conf`, written by the provision script. Existing deployments need no action: the container starts with the old `bastion_provisioned_hash` file and no mode marker, and runs as bastion.
 
 ## Run the container
 
@@ -265,7 +269,7 @@ If you modify the data directory manually, you might need to run again the provi
 
 You can change the behavior of bastion by setting parameters on the command line or `command` element in `docker-compose.yml` any valid [sshd](https://manpages.ubuntu.com/manpages/resolute/en/man8/sshd.8.html) option will work. The sample docker file above includes a line to allow X forwarding --> `command: ["-o ForwardX11=yes "]`.
 
-Another option is to include additional configuration in `/data/etc/ssh/sshd_config.d/` as bastion will read those files.
+Another option is to include additional configuration in `/data/etc/ssh/sshd_config.d/` as bastion will read those files. Provision writes `bastion.conf` into that directory, so name extra files differently and do not edit `bastion.conf`. Provision hashes every `*.conf` there: add or edit drop-ins before provisioning, or re-run provision after a change, or the container refuses to start.
 
 ## User Access
 

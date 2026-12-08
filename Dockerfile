@@ -33,6 +33,7 @@ RUN if [ -n "$APT_PROXY" ]; then \
     rm /etc/ssh/ssh_host_*key*
 
 COPY sshd_config /etc/ssh/
+COPY sshd_config.d/ /usr/share/bastion/sshd_config.d/
 COPY entrypoint.sh /
 COPY provision.sh /
 COPY bastion_banner.txt /
