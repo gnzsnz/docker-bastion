@@ -271,16 +271,6 @@ To switch, use a new empty data dir:
 
 Both policies in `sshd_config.d` would be read together, so one data dir cannot hold both modes. An existing deployment with no marker is `bastion`.
 
-### Migrating from docker-sftp
-
-The old `docker-sftp` project was never published. To move its deployment to this image:
-
-- Use this image with `SSH_MODE=sftp` and a new, empty data dir.
-- Provision creates the users and uids again. Run `chown -R` on copied jail content to the new owner (compare `data/etc/passwd`).
-- The group is `sftponly` (59998) now. The old group was 59999.
-- `authorized_keys` are read only from `data/home/<user>/.ssh/authorized_keys`. The old `/etc/ssh/authorized_keys/%u` path is gone.
-- The old project is not maintained after this. Retire it.
-
 ## Run the container
 
 Edit the docker-compose.yml file, the default values should work just fine. You can define a DNS or 'extra_hosts', this will allow SSH clients to use server names rather than IP addresses.
