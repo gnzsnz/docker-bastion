@@ -18,8 +18,8 @@ Features:
 
 Follow the steps below to have a running SSH bastion:
 
-- Create a [docker-compose.yml](https://github.com/gnzsnz/docker-bastion/blob/master/docker-compose.yml-dist) file. See [example](#Run-the-container) below
-- Create an [.env](https://github.com/gnzsnz/docker-bastion/blob/master/.env-dist) file. See available [options](#setup).
+- Create a [docker-compose.yml](https://github.com/gnzsnz/docker-bastion/blob/master/docker-compose.yml-dist) file. See [example](#run-the-container) below
+- Create an [.env](https://github.com/gnzsnz/docker-bastion/blob/master/.env-dist) file. See available [options](#environment-variables).
 - Copy `authorized_keys` file in `data` folder. We will create two users and asume they already have authorized keys in `/home/user_name/.ssh/autorized_keys`
 
 ```bash
