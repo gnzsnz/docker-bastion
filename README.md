@@ -18,8 +18,8 @@ Features:
 
 Follow the steps below to have a running SSH bastion:
 
-- Create a [docker-compose.yml](https://github.com/gnzsnz/docker-bastion/blob/master/docker-compose.yml-dist) file. See [example](#Run-the-container) below
-- Create an [.env](https://github.com/gnzsnz/docker-bastion/blob/master/.env-dist) file. See available [options](#setup).
+- Create a [docker-compose.yml](https://github.com/gnzsnz/docker-bastion/blob/master/docker-compose.yml-dist) file. See [example](#run-the-container) below
+- Create an [.env](https://github.com/gnzsnz/docker-bastion/blob/master/.env-dist) file. See available [options](#environment-variables).
 - Copy `authorized_keys` file in `data` folder. We will create two users and asume they already have authorized keys in `/home/user_name/.ssh/autorized_keys`
 
 ```bash
@@ -87,7 +87,7 @@ The following variables are available in the .env file
 | SSH_LISTEN_PORT | 22222 | host external published port |
 | USERS | bastion | Coma separated list of users, ex USERS=bastion,devops. Provisioning script will create users defined in this variable |
 | USER_SHELL | /usr/sbin/nologin | mandatory, required to set user shell |
-| SSH_MODE | bastion | `bastion` or `sftp`. Set at provision and pinned in the data dir; the container refuses to start with another value. To switch, provision an empty data dir. See [modes](#modes-bastion-and-sftp). |
+| SSH_MODE | bastion | `bastion` or `sftp`. Set at provision and pinned in the data dir; the container refuses to start with another value. For the other role, provision a new empty data dir. See [modes](#modes-bastion-and-sftp). |
 | BANNER_ENABLED | no | Enable SSH banner, by default display bastion_banner.tx. To change the banner you need to add a mount point `-v path/to/new_banner.txt:/bastion_banner.txt`. In sftp mode the container shows `/sftp_banner.txt` instead, replaced the same way (`-v path/to/new_banner.txt:/sftp_banner.txt`). |
 | TOTP_ENABLED | no | Enable TOTP, works with google authenticator or MS authenticator |
 | TOTP_ISSUER | Bastion | Description for TOTP applciation |
@@ -95,7 +95,7 @@ The following variables are available in the .env file
 | CA_ENABLED | 'no' | set to 'yes' to enable SSH CA mode |
 | SSHD_HOST_CERT | '/etc/ssh/ssh_host_ed25519_key-cert.pub' | CA signed host certificate. You will need to copy it into ./data/etc/ssh directory |
 | SSHD_USER_CA | '/etc/ssh/user_ca.pub' | public CA key. You will need to copy it into ./data/etc/ssh directory |
-| IMAGE_VERSION |  | Used during build to tag the image. |
+| IMAGE_VERSION | | Used during build to tag the image. |
 | BASE_VERSION | resolute | Ubuntu LTS codename used as base image. Used during build. See [Supported versions](#supported-versions). |
 
 After you have set your .env file check that the configuration is correct.
@@ -107,38 +107,6 @@ docker compose config
 Make sure you set `USERS` variable with the users that will be using the SSH Bastion.
 
 In addition to environment variables, you can modify the behavior of SSH bastion by passing command line arguments or setting the configuration file. See section [Run the container](#run-the-container) for more details.
-
-## Build the image
-
-Optionally you can build the image by following the steps below.
-
-```bash
-docker compose build
-```
-
-If defined `APT_PROXY` will be used during build time to speed up the build.
-
-You can find ready-to-use bastion images in [docker hub](https://hub.docker.com/r/gnzsnz/bastion) and [github container registry](https://github.com/gnzsnz/docker-bastion/pkgs/container/bastion). The docker compose file provided as an example will pull the image from docker hub.
-
-## Supported versions
-
-- The image is built on the latest Ubuntu LTS, set by `BASE_VERSION` in `.env-dist` (today `resolute`, Ubuntu 26.04), for `linux/amd64` and `linux/arm64`. It has one variant only.
-- Tags are `<IMAGE_VERSION>-<BASE_VERSION>`, for example `2612.1-resolute`, and `latest`, which always points at the newest release.
-- The image moves to the next Ubuntu LTS when that LTS ships its first point release (`.1`), the point where Ubuntu opens upgrades between LTS releases.
-- Images tagged `-noble` were published before the single-LTS policy. They stay on Docker Hub and GHCR, but they are frozen: they get no rebuilds and no security updates. Move to a `-resolute` tag or `latest`.
-
-## Releasing
-
-Maintainer notes. The "Release" workflow runs monthly (05:40 UTC on the 1st). You can also run it by hand from the Actions tab, on `master`. Leave the version empty to get the next `YYMM.N`.
-
-The workflow runs the integration tests first and stops on failure. On green it commits `chore(release): YYMM.N` to GitHub `master`, tags it, creates the GitHub release, publishes the image, and closes the open bot issues.
-
-Then pull the bump back into Gitea, before the next go-public push (otherwise the push is a non-fast-forward):
-
-```bash
-git pull origin master
-git push gitea master
-```
 
 ## Provision
 
@@ -258,18 +226,18 @@ pwd    # prints /devops
 
 In this mode `ssh host cmd`, `-J` and `-L` are refused.
 
-### Switching mode
+### Mode is fixed at provision
 
 The mode is pinned at provision. Provision writes it to `/data/etc/ssh/ssh_mode`, and that file is part of the provisioned hash. Starting the container with an `SSH_MODE` that differs from the marker exits 1 with `does not match provisioned mode`. Running provision with a different `SSH_MODE` on a provisioned data dir exits 1 with `provisioned for mode <x>`.
 
-To switch, use a new empty data dir:
+One data dir holds one mode. For the other role, provision a new empty data dir:
 
 1. Set `SSH_MODE` in `.env`.
 2. Run provision on the empty data dir.
 3. Copy `authorized_keys` and any other file you keep into the new data dir.
 4. Start the container.
 
-Both policies in `sshd_config.d` would be read together, so one data dir cannot hold both modes. An existing deployment with no marker is `bastion`.
+An existing deployment with no marker is `bastion`.
 
 ## Run the container
 
@@ -341,7 +309,7 @@ If you modify the data directory manually, you might need to run again the provi
 
 You can change the behavior of bastion by setting parameters on the command line or `command` element in `docker-compose.yml` any valid [sshd](https://manpages.ubuntu.com/manpages/resolute/en/man8/sshd.8.html) option will work. The sample docker file above includes a line to allow X forwarding --> `command: ["-o ForwardX11=yes "]`.
 
-Another option is to include additional configuration in `/data/etc/ssh/sshd_config.d/` as bastion will read those files. Provision writes `bastion.conf` into that directory, so name extra files differently and do not edit `bastion.conf`. Provision hashes every `*.conf` there: add or edit drop-ins before provisioning, or re-run provision after a change, or the container refuses to start.
+Another option is to include additional configuration in `/data/etc/ssh/sshd_config.d/` as bastion will read those files. Provision writes the mode file (`bastion.conf` or `sftp.conf`) into that directory, so name extra files differently and do not edit the mode file. Provision hashes every `*.conf` there: add or edit drop-ins before provisioning, or re-run provision after a change, or the container refuses to start.
 
 ## User Access
 
@@ -413,7 +381,7 @@ See next section with examples for [client setup](#client-setup).
 
 A special case that might deserver additional attention is as a *sidecar container* for port forwarding
 
-```
+```text
              >|<   _____________
 __________    |    | Bastion   |
 | Client | ---|--- | Container | ----\
@@ -437,7 +405,7 @@ In this scenario, we don't need to install an sshd server in the app container j
 
 You can setup your `~/.ssh/config` file to simplify your client commands
 
-```
+```ssh_config
 ### The Bastion Host
 Host bastion-host-nickname
   HostName bastion-hostname
@@ -531,6 +499,38 @@ Make sure to set the CA_ENABLED variable, and set host cert and CA file names or
 ## Additional security
 
 You will probably want to pair SSH bastion with fail2ban or a fail2ban container.
+
+## Build the image
+
+Optionally you can build the image by following the steps below.
+
+```bash
+docker compose build
+```
+
+If defined `APT_PROXY` will be used during build time to speed up the build.
+
+You can find ready-to-use bastion images in [docker hub](https://hub.docker.com/r/gnzsnz/bastion) and [github container registry](https://github.com/gnzsnz/docker-bastion/pkgs/container/bastion). The docker compose file provided as an example will pull the image from docker hub.
+
+## Supported versions
+
+- The image is built on the latest Ubuntu LTS, set by `BASE_VERSION` in `.env-dist` (today `resolute`, Ubuntu 26.04), for `linux/amd64` and `linux/arm64`. It has one variant only.
+- Tags are `<IMAGE_VERSION>-<BASE_VERSION>`, for example `2612.1-resolute`, and `latest`, which always points at the newest release.
+- The image moves to the next Ubuntu LTS when that LTS ships its first point release (`.1`), the point where Ubuntu opens upgrades between LTS releases.
+- Images tagged `-noble` were published before the single-LTS policy. They stay on Docker Hub and GHCR, but they are frozen: they get no rebuilds and no security updates. Move to a `-resolute` tag or `latest`.
+
+## Releasing
+
+Maintainer notes. The "Release" workflow runs monthly (05:40 UTC on the 1st). You can also run it by hand from the Actions tab, on `master`. Leave the version empty to get the next `YYMM.N`.
+
+The workflow runs the integration tests first and stops on failure. On green it commits `chore(release): YYMM.N` to GitHub `master`, tags it, creates the GitHub release, publishes the image, and closes the open bot issues.
+
+Then pull the bump back into Gitea, before the next go-public push (otherwise the push is a non-fast-forward):
+
+```bash
+git pull origin master
+git push gitea master
+```
 
 ## References
 
