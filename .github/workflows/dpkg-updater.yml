@@ -12,6 +12,9 @@ env:
 
 jobs:
   checkupdate:
+      permissions:
+        contents: read
+        issues: write
       name: Check for dpkg updates
       runs-on: ubuntu-latest
 

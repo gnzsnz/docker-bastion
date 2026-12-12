@@ -11,6 +11,8 @@ env:
 
 jobs:
     check_base:
+        permissions:
+          contents: read
         runs-on: ubuntu-latest
         outputs:
           needs-updating: ${{ steps.check.outputs.needs-updating }}
@@ -35,6 +37,9 @@ jobs:
               platforms: ${{ env.PLATFORMS }}
 
     build:
+        permissions:
+          contents: read
+          issues: write
         runs-on: ubuntu-latest
         needs: check_base
         if: needs.check_base.outputs.needs-updating == 'true'
