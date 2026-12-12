@@ -44,8 +44,14 @@ check_user_vars() {
 check_mode() {
 	# validate SSH_MODE and refuse to change the mode of a provisioned data dir
 	case "$SSH_MODE" in
-	bastion) MODE_GROUP=ssh-bastion ;;
-	sftp) MODE_GROUP=sftponly ;;
+	bastion)
+		MODE_GROUP=ssh-bastion
+		OTHER_GROUP=sftponly
+		;;
+	sftp)
+		MODE_GROUP=sftponly
+		OTHER_GROUP=ssh-bastion
+		;;
 	*)
 		echo "> invalid SSH_MODE: $SSH_MODE"
 		exit 1
@@ -60,7 +66,11 @@ check_mode() {
 	fi
 
 	if [ -n "$existing" ] && [ "$existing" != "$SSH_MODE" ]; then
-		echo "> data dir is provisioned for mode $existing, not $SSH_MODE. Use an empty data dir to switch mode."
+		echo "> data dir is provisioned for mode $existing, not $SSH_MODE. Provision a new empty data dir for mode $SSH_MODE."
+		exit 1
+	fi
+	if [ "$SSH_MODE" = bastion ] && [ -e "$DATA/jail" ]; then
+		echo "> data dir contains a jail, not usable for mode bastion. Provision a new empty data dir."
 		exit 1
 	fi
 	echo "> SSH mode: $SSH_MODE"
@@ -134,6 +144,10 @@ create_users() {
 			usermod -a -G "$MODE_GROUP" "$_user"
 			usermod -p '*' "$_user" # disable password login
 			echo "> User $_user created"
+		fi
+		if id "$_user" >/dev/null 2>&1; then
+			# one data dir holds one mode, keep users out of the other mode group
+			deluser "$_user" "$OTHER_GROUP" >/dev/null 2>&1 || true
 		fi
 		# TOTP provision
 		_totp_ga="/home/$_user/.google_authenticator"
@@ -239,6 +253,11 @@ set_mode() {
 	fi
 	mkdir -p /etc/ssh/sshd_config.d
 	install -o root -g root -m 644 "$MODE_DIR/${SSH_MODE}.conf" /etc/ssh/sshd_config.d/
+	if [ "$SSH_MODE" = bastion ]; then
+		rm -f /etc/ssh/sshd_config.d/sftp.conf
+	else
+		rm -f /etc/ssh/sshd_config.d/bastion.conf
+	fi
 	printf '%s\n' "$SSH_MODE" >"$MODE_FILE"
 	chown root:root "$MODE_FILE"
 	chmod 644 "$MODE_FILE"

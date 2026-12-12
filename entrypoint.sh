@@ -81,13 +81,29 @@ check_mode() {
 	fi
 	SSH_MODE="${SSH_MODE:-bastion}"
 	if [ "$SSH_MODE" != "$mode" ]; then
-		echo "> SSH_MODE $SSH_MODE does not match provisioned mode $mode. 🔒 exiting ..."
+		echo "> SSH_MODE $SSH_MODE does not match provisioned mode $mode. Provision a new empty data dir for mode $SSH_MODE. 🔒 exiting ..."
 		exit 1
 	fi
 	echo "> SSH mode: $mode"
 	BANNER_FILE="/${mode}_banner.txt"
 	if [ "$mode" == "sftp" ] && [ ! -d /jail ]; then
 		echo "> /jail is missing. Mount data/jail at /jail. 🔒 exiting ..."
+		exit 1
+	fi
+	if [ "$mode" == "bastion" ] && [ -e /jail ]; then
+		echo "> /jail is present but provisioned mode is bastion. Remove the jail mount. 🔒 exiting ..."
+		exit 1
+	fi
+	if [ -f /etc/ssh/sshd_config.d/bastion.conf ] && [ -f /etc/ssh/sshd_config.d/sftp.conf ]; then
+		echo "> sshd_config.d holds both bastion and sftp policies. Re-provision a clean data dir. 🔒 exiting ..."
+		exit 1
+	fi
+	if [ "$mode" == "bastion" ] && [ -f /etc/ssh/sshd_config.d/sftp.conf ]; then
+		echo "> sftp policy is present but provisioned mode is bastion. Re-provision a clean data dir. 🔒 exiting ..."
+		exit 1
+	fi
+	if [ "$mode" == "sftp" ] && [ -f /etc/ssh/sshd_config.d/bastion.conf ]; then
+		echo "> bastion policy is present but provisioned mode is sftp. Re-provision a clean data dir. 🔒 exiting ..."
 		exit 1
 	fi
 }
