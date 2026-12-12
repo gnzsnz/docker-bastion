@@ -1,6 +1,9 @@
 # SSH Bastion
 
-Dockerized SSH bastion :japanese_castle:, with hardened defaults. An SSH bastion is a jump server accessible from the Internet that gives access to services in a private network. Once a bastion is in place you can access private network services through it.
+Dockerized SSH bastion :japanese_castle:, with hardened defaults. An SSH bastion
+is a jump server accessible from the Internet that gives access to services in a
+private network. Once a bastion is in place you can access private network
+services through it.
 
 Features:
 
@@ -50,13 +53,18 @@ docker compose up
 ssh -J devops@bastion:22222 devops@remote_host
 ```
 
-This is telling ssh to create an ssh connetion to the server specified with parameter `-J`, in this case `devops@bastion:22222` and once it's connected create another connection from `bastion` to `remote_host`. From the client's point of view, it looks like a direct connection to `remote_host`
+This is telling ssh to create an ssh connetion to the server specified with
+parameter `-J`, in this case `devops@bastion:22222` and once it's connected
+create another connection from `bastion` to `remote_host`. From the client's
+point of view, it looks like a direct connection to `remote_host`
 
-For an SFTP server instead of a bastion, see [Modes: bastion and SFTP](#modes-bastion-and-sftp).
+For an SFTP server instead of a bastion, see [Modes: bastion and
+SFTP](#modes-bastion-and-sftp).
 
 ### All the steps together
 
-We will clone the git repository to use it as a template and set our preferences.
+We will clone the git repository to use it as a template and set our
+preferences.
 
 ```bash
 git clone https://github.com/gnzsnz/docker-bastion.git
@@ -75,7 +83,14 @@ docker run -it --rm -v $PWD/data:/data --env-file .env \
 docker compose up -d && docker compose logs -ft
 ```
 
-Below you will find the available [environment variables](#environment-variables), how to [build](#build-the-image) the image, more details on the [provisioning](#provision) process, running a [bastion container](#run-the-container), managing [user access](#user-access), how to setup your [ssh clinets](#client-setup), the many [use cases](#ssh-bastion-use-cases) for an SSH bastion, [multi-factor](#setting-mfatotp-optional) authentication or MFA/TOTP and certificate authorities [CA](#use-a-certificate-authority). Enjoy the reading.
+Below you will find the available [environment
+variables](#environment-variables), how to [build](#build-the-image) the image,
+more details on the [provisioning](#provision) process, running a [bastion
+container](#run-the-container), managing [user access](#user-access), how to
+setup your [ssh clinets](#client-setup), the many [use
+cases](#ssh-bastion-use-cases) for an SSH bastion,
+[multi-factor](#setting-mfatotp-optional) authentication or MFA/TOTP and
+certificate authorities [CA](#use-a-certificate-authority). Enjoy the reading.
 
 ## Environment variables
 
@@ -83,7 +98,7 @@ The following variables are available in the .env file
 
 | Variable | default | Description |
 | --- | --- | --- |
-| APT_PROXY | blank | Defines an optional APT_PROXY to speed up image build. format -> http://aptproxy:3142. You can try [apt-cacher-ng](https://github.com/gnzsnz/apt-cacher-ng) |
+| APT_PROXY | blank | Defines an optional APT_PROXY to speed up image build. format -> `http://aptproxy:3142`. You can try [apt-cacher-ng](https://github.com/gnzsnz/apt-cacher-ng) |
 | SSH_LISTEN_PORT | 22222 | host external published port |
 | USERS | bastion | Coma separated list of users, ex USERS=bastion,devops. Provisioning script will create users defined in this variable |
 | USER_SHELL | /usr/sbin/nologin | mandatory, required to set user shell |
@@ -104,13 +119,19 @@ After you have set your .env file check that the configuration is correct.
 docker compose config
 ```
 
-Make sure you set `USERS` variable with the users that will be using the SSH Bastion.
+Make sure you set `USERS` variable with the users that will be using the SSH
+Bastion.
 
-In addition to environment variables, you can modify the behavior of SSH bastion by passing command line arguments or setting the configuration file. See section [Run the container](#run-the-container) for more details.
+In addition to environment variables, you can modify the behavior of SSH bastion
+by passing command line arguments or setting the configuration file. See section
+[Run the container](#run-the-container) for more details.
 
 ## Provision
 
-Before you can use a container you need to provision the `./data` host directory with the necessary data. This can be acomplished by running the provision script. The `/data` directory contains all the config needed by SSH, host and user keys plus user access. Provision script will perform the following tasks:
+Before you can use a container you need to provision the `./data` host directory
+with the necessary data. This can be acomplished by running the provision
+script. The `/data` directory contains all the config needed by SSH, host and
+user keys plus user access. Provision script will perform the following tasks:
 
 - create users, based on `USERS` env variable
 - assign a shell to users, by definition users don't log into a SSH bastion, so leave `/usr/sbin/nologin` default unless you know what you are doing.
@@ -118,7 +139,7 @@ Before you can use a container you need to provision the `./data` host directory
 - sets data directory with:
   - /data/etc/passwd + shadow + group , based on users created
   - /data/etc/ssh/* , store ssh config and host keys
-  - /data/etc/ssh/sshd_config.d/<mode>.conf , sshd policy for the mode
+  - `/data/etc/ssh/sshd_config.d/<mode>.conf` , sshd policy for the mode
   - /data/etc/ssh/ssh_mode , the provisioned mode
   - /data/home/*/.ssh/authorized_keys --> sets authorized_keys permissions
 - Create a provisioned hash signature
@@ -127,7 +148,8 @@ Before you can use a container you need to provision the `./data` host directory
   - signatures are verified on every start by entrypoint script.
 - If `./data` bind mount is already provisioned it will use existing files
 
-The container will mount all those files in read-only mode (unless you are using TOTP which requires write permissions in `/home`)
+The container will mount all those files in read-only mode (unless you are using
+TOTP which requires write permissions in `/home`)
 
 To set authorized keys,
 
@@ -149,13 +171,21 @@ docker run -it --rm --env-file .env \
   gnzsnz/bastion /provision.sh
 ```
 
-Once the provision script is run, data directory will have all the data required to run the container. Take into account that data directory owner and permissions will reflect data/etc/passwd UIDs and GIDs, you will need `sudo` to make changes.
+Once the provision script is run, data directory will have all the data required
+to run the container. Take into account that data directory owner and
+permissions will reflect data/etc/passwd UIDs and GIDs, you will need `sudo` to
+make changes.
 
-The provision script will create a hash signature, so if you modify data/etc content you might need to re-run the provision script.
+The provision script will create a hash signature, so if you modify data/etc
+content you might need to re-run the provision script.
 
 ### Upgrading an existing deployment
 
-Provisioning keeps an existing `data/etc/ssh/sshd_config`, so changes to the image's `sshd_config` do not reach deployments that were provisioned earlier. Newer images exempt loopback from sshd per-source penalties (the container health check connects to port 22 from `127.0.0.1` and otherwise logs a penalty warning). To get the same on an existing deployment:
+Provisioning keeps an existing `data/etc/ssh/sshd_config`, so changes to the
+image's `sshd_config` do not reach deployments that were provisioned earlier.
+Newer images exempt loopback from sshd per-source penalties (the container
+health check connects to port 22 from `127.0.0.1` and otherwise logs a penalty
+warning). To get the same on an existing deployment:
 
 1. Add this line to `data/etc/ssh/sshd_config`, next to the other `PerSource*` settings:
 
@@ -175,11 +205,15 @@ Provisioning keeps an existing `data/etc/ssh/sshd_config`, so changes to the ima
 
 Skipping this is safe. The warnings are cosmetic.
 
-The bastion policy (forwarding, sessions, allowed group) now lives in `data/etc/ssh/sshd_config.d/bastion.conf`, written by the provision script. Existing deployments need no action: the container starts with the old `bastion_provisioned_hash` file and no mode marker, and runs as bastion.
+The bastion policy (forwarding, sessions, allowed group) now lives in
+`data/etc/ssh/sshd_config.d/bastion.conf`, written by the provision script.
+Existing deployments need no action: the container starts with the old
+`bastion_provisioned_hash` file and no mode marker, and runs as bastion.
 
 ## Modes: bastion and SFTP
 
-The same image runs in one of two modes, chosen with `SSH_MODE` at provision time.
+The same image runs in one of two modes, chosen with `SSH_MODE` at provision
+time.
 
 ### Choosing a mode
 
@@ -188,7 +222,9 @@ The same image runs in one of two modes, chosen with `SSH_MODE` at provision tim
 | `bastion` | jump (`-J`), forward ports, `scp`/`sftp` to remote hosts. No shell. | `ssh-bastion` (59999) | nothing extra |
 | `sftp` | upload and download files inside their own jail directory only. No shell, no `-J`, no port or agent forwarding. | `sftponly` (59998) | `data/jail` |
 
-Unset `SSH_MODE` means `bastion`, so existing deployments are unchanged. The image carries both policies as `sshd_config.d/bastion.conf` and `sftp.conf`; provision installs the one for the chosen mode.
+Unset `SSH_MODE` means `bastion`, so existing deployments are unchanged. The
+image carries both policies as `sshd_config.d/bastion.conf` and `sftp.conf`;
+provision installs the one for the chosen mode.
 
 ### SFTP mode and the jail
 
@@ -212,7 +248,10 @@ data/jail                root:root  755   chroot root, sshd requires root-owned,
 data/jail/<user>         <user>     700   private upload area, created only when missing
 ```
 
-Inside the container `/jail` is the chroot, and each user starts in `/<user>`. Re-running provision keeps existing user dirs and their files and only adds missing ones. The jail holds user data, so back it up like `data/home`. The container exits 1 with `/jail is missing` when the mount is absent.
+Inside the container `/jail` is the chroot, and each user starts in `/<user>`.
+Re-running provision keeps existing user dirs and their files and only adds
+missing ones. The jail holds user data, so back it up like `data/home`. The
+container exits 1 with `/jail is missing` when the mount is absent.
 
 Client example:
 
@@ -228,7 +267,11 @@ In this mode `ssh host cmd`, `-J` and `-L` are refused.
 
 ### Mode is fixed at provision
 
-The mode is pinned at provision. Provision writes it to `/data/etc/ssh/ssh_mode`, and that file is part of the provisioned hash. Starting the container with an `SSH_MODE` that differs from the marker exits 1 with `does not match provisioned mode`. Running provision with a different `SSH_MODE` on a provisioned data dir exits 1 with `provisioned for mode <x>`.
+The mode is pinned at provision. Provision writes it to
+`/data/etc/ssh/ssh_mode`, and that file is part of the provisioned hash.
+Starting the container with an `SSH_MODE` that differs from the marker exits 1
+with `does not match provisioned mode`. Running provision with a different
+`SSH_MODE` on a provisioned data dir exits 1 with `provisioned for mode <x>`.
 
 One data dir holds one mode. For the other role, provision a new empty data dir:
 
@@ -241,7 +284,9 @@ An existing deployment with no marker is `bastion`.
 
 ## Run the container
 
-Edit the docker-compose.yml file, the default values should work just fine. You can define a DNS or 'extra_hosts', this will allow SSH clients to use server names rather than IP addresses.
+Edit the docker-compose.yml file, the default values should work just fine. You
+can define a DNS or 'extra_hosts', this will allow SSH clients to use server
+names rather than IP addresses.
 
 ```yaml
 version: "3.6"
@@ -305,17 +350,37 @@ To run the container
 docker compose up -d; docker-compose logs -f
 ```
 
-If you modify the data directory manually, you might need to run again the provision script. This will generate updated checksums that will pass validation during start-up.
+If you modify the data directory manually, you might need to run again the
+provision script. This will generate updated checksums that will pass validation
+during start-up.
 
-You can change the behavior of bastion by setting parameters on the command line or `command` element in `docker-compose.yml` any valid [sshd](https://manpages.ubuntu.com/manpages/resolute/en/man8/sshd.8.html) option will work. The sample docker file above includes a line to allow X forwarding --> `command: ["-o ForwardX11=yes "]`.
+You can change the behavior of bastion by setting parameters on the command line
+or `command` element in `docker-compose.yml` any valid
+[sshd](https://manpages.ubuntu.com/manpages/resolute/en/man8/sshd.8.html) option
+will work. The sample docker file above includes a line to allow X forwarding
+--> `command: ["-o ForwardX11=yes "]`.
 
-Another option is to include additional configuration in `/data/etc/ssh/sshd_config.d/` as bastion will read those files. Provision writes the mode file (`bastion.conf` or `sftp.conf`) into that directory, so name extra files differently and do not edit the mode file. Provision hashes every `*.conf` there: add or edit drop-ins before provisioning, or re-run provision after a change, or the container refuses to start.
+Another option is to include additional configuration in
+`/data/etc/ssh/sshd_config.d/` as bastion will read those files. Provision
+writes the mode file (`bastion.conf` or `sftp.conf`) into that directory, so
+name extra files differently and do not edit the mode file. Provision hashes
+every `*.conf` there: add or edit drop-ins before provisioning, or re-run
+provision after a change, or the container refuses to start.
 
 ## User Access
 
-Bastion follows OpenSSH [authentication](https://manpages.ubuntu.com/manpages/resolute/en/man8/sshd.8.html#authentication). Typically you need to setup user `authorized_keys` file with the public key for each user. A simpler approach for managing `authorized_keys` file point of view is to set up a certificate authority (CA). This requires extra steps to generate and manage the certificates but does not require a line in `authorized_keys` file, nor a `known_host` record for each host. See the section on [certificate authorities](#use-a-certificate-authority).
+Bastion follows OpenSSH
+[authentication](https://manpages.ubuntu.com/manpages/resolute/en/man8/sshd.8.html#authentication).
+Typically you need to setup user `authorized_keys` file with the public key for
+each user. A simpler approach for managing `authorized_keys` file point of view
+is to set up a certificate authority (CA). This requires extra steps to generate
+and manage the certificates but does not require a line in `authorized_keys`
+file, nor a `known_host` record for each host. See the section on [certificate
+authorities](#use-a-certificate-authority).
 
-To add more users, the easiest option is to edit your .env file, set USERS and run provision mode again. It will add to the existing /etc/passwd file and set the authorized keys.
+To add more users, the easiest option is to edit your .env file, set USERS and
+run provision mode again. It will add to the existing /etc/passwd file and set
+the authorized keys.
 
 ```bash
 docker run -it --rm -e USERS=new_user,another_user \
@@ -334,9 +399,12 @@ You can add authorized_keys as explained in [provision](#provision) section.
 
 ## SSH bastion use cases
 
-If you have followed this README, by now you should have an SSH bastion container up and running. You can now access your ssh servers through bastion
+If you have followed this README, by now you should have an SSH bastion
+container up and running. You can now access your ssh servers through bastion
 
-Let's start with a simple case, you open a connection using `-J` option, or you setup you ssh [config](#client-setup) stating that you connect to `server` through a `ProxyJump`.
+Let's start with a simple case, you open a connection using `-J` option, or you
+setup you ssh [config](#client-setup) stating that you connect to `server`
+through a `ProxyJump`.
 
 ```bash
 ssh -J devops@bastion_host:22222 devops@server
@@ -379,7 +447,8 @@ ssh myproxy
 
 See next section with examples for [client setup](#client-setup).
 
-A special case that might deserver additional attention is as a *sidecar container* for port forwarding
+A special case that might deserver additional attention is as a *sidecar
+container* for port forwarding
 
 ```text
              >|<   _____________
@@ -397,9 +466,18 @@ App to Bastion: ssh -R 8888:localhost:8888 bastion
 Client to Bastion: ssh -L 8888:localhost:8888 bastion
 ```
 
-In the scenario above, our App needs to expose port 8888 however, it's not secure to do so (VNC). In the App container, we can install an ssh client that will create a remote forward on the ssh bastion. While the client will create a local forward. Notice that in this case we are actually connecting to the bastion, we are not using it as a ProxyJump. This is allowed because we are not opening a shell session.
+In the scenario above, our App needs to expose port 8888 however, it's not
+secure to do so (VNC). In the App container, we can install an ssh client that
+will create a remote forward on the ssh bastion. While the client will create a
+local forward. Notice that in this case we are actually connecting to the
+bastion, we are not using it as a ProxyJump. This is allowed because we are not
+opening a shell session.
 
-In this scenario, we don't need to install an sshd server in the app container just an ssh client. The only port that needs to be exposed to the internet is the bastion port. With proper ssh client configuration it's both forward connections are easy to setup. The App container can focus on doing what it does best, and the bastion container can create secure connections.
+In this scenario, we don't need to install an sshd server in the app container
+just an ssh client. The only port that needs to be exposed to the internet is
+the bastion port. With proper ssh client configuration it's both forward
+connections are easy to setup. The App container can focus on doing what it does
+best, and the bastion container can create secure connections.
 
 ## Client setup
 
@@ -469,13 +547,19 @@ Host *.local 10.0.0.*
   IdentityFile ~/.ssh/id_ed25519
 ```
 
-To access `remote-hostname`, the bastion container should be able to translate the hostname to an IP address. Make sure your docker-compose.yml contains `extra_hosts` or a DNS entry.
+To access `remote-hostname`, the bastion container should be able to translate
+the hostname to an IP address. Make sure your docker-compose.yml contains
+`extra_hosts` or a DNS entry.
 
 ## Setting MFA/TOTP (Optional)
 
-To set TOTP you need to edit `.env` file and set `TOTP_ENABLED=yes`. Optionally you can change the `TOTP_ISSUER=My-Bastion`. then you need to run the provision.sh script. It will create the credentials in the data/home/user_name directory.
+To set TOTP you need to edit `.env` file and set `TOTP_ENABLED=yes`. Optionally
+you can change the `TOTP_ISSUER=My-Bastion`. then you need to run the
+provision.sh script. It will create the credentials in the data/home/user_name
+directory.
 
-If you enable TOTP, then `data/home` **CAN'T** be mounted as READ-ONLY as pam-google-authenticator needs to write in the user home directory.
+If you enable TOTP, then `data/home` **CAN'T** be mounted as READ-ONLY as
+pam-google-authenticator needs to write in the user home directory.
 
 Edit your docker-compose.yml file like this
 
@@ -490,15 +574,21 @@ Edit your docker-compose.yml file like this
 
 ## Use a certificate authority
 
-A certificate authority (CA) allows you to sign public keys (for hosts and users) and to verify signatures using the CA public key. This eliminates the need for known_hosts and authorized keys, all that you need is the host and user CA public key and to get your host and user public keys signed.
+A certificate authority (CA) allows you to sign public keys (for hosts and
+users) and to verify signatures using the CA public key. This eliminates the
+need for known_hosts and authorized keys, all that you need is the host and user
+CA public key and to get your host and user public keys signed.
 
-You will need to manually copy your host certificate and public CA key into ./data/etc/ssh.
+You will need to manually copy your host certificate and public CA key into
+./data/etc/ssh.
 
-Make sure to set the CA_ENABLED variable, and set host cert and CA file names or copy the files using the default names.
+Make sure to set the CA_ENABLED variable, and set host cert and CA file names or
+copy the files using the default names.
 
 ## Additional security
 
-You will probably want to pair SSH bastion with fail2ban or a fail2ban container.
+You will probably want to pair SSH bastion with fail2ban or a fail2ban
+container.
 
 ## Build the image
 
@@ -510,7 +600,10 @@ docker compose build
 
 If defined `APT_PROXY` will be used during build time to speed up the build.
 
-You can find ready-to-use bastion images in [docker hub](https://hub.docker.com/r/gnzsnz/bastion) and [github container registry](https://github.com/gnzsnz/docker-bastion/pkgs/container/bastion). The docker compose file provided as an example will pull the image from docker hub.
+You can find ready-to-use bastion images in [docker
+hub](https://hub.docker.com/r/gnzsnz/bastion) and [github container
+registry](https://github.com/gnzsnz/docker-bastion/pkgs/container/bastion). The
+docker compose file provided as an example will pull the image from docker hub.
 
 ## Supported versions
 
@@ -521,11 +614,16 @@ You can find ready-to-use bastion images in [docker hub](https://hub.docker.com/
 
 ## Releasing
 
-Maintainer notes. The "Release" workflow runs monthly (05:40 UTC on the 1st). You can also run it by hand from the Actions tab, on `master`. Leave the version empty to get the next `YYMM.N`.
+Maintainer notes. The "Release" workflow runs monthly (05:40 UTC on the 1st).
+You can also run it by hand from the Actions tab, on `master`. Leave the version
+empty to get the next `YYMM.N`.
 
-The workflow runs the integration tests first and stops on failure. On green it commits `chore(release): YYMM.N` to GitHub `master`, tags it, creates the GitHub release, publishes the image, and closes the open bot issues.
+The workflow runs the integration tests first and stops on failure. On green it
+commits `chore(release): YYMM.N` to GitHub `master`, tags it, creates the GitHub
+release, publishes the image, and closes the open bot issues.
 
-Then pull the bump back into Gitea, before the next go-public push (otherwise the push is a non-fast-forward):
+Then pull the bump back into Gitea, before the next go-public push (otherwise
+the push is a non-fast-forward):
 
 ```bash
 git pull origin master
@@ -542,13 +640,13 @@ git push gitea master
   - [ssh-keygen](https://manpages.ubuntu.com/manpages/resolute/en/man1/ssh-keygen.1.html)
 
 - Other bastion containers
-  - https://github.com/panubo/docker-sshd/
-  - https://github.com/binlab/docker-bastion/
-  - https://github.com/fphammerle/docker-ssh-bastion/
+  - <https://github.com/panubo/docker-sshd/>
+  - <https://github.com/binlab/docker-bastion/>
+  - <https://github.com/fphammerle/docker-ssh-bastion/>
 
 - SSH hardening
-  - https://infosec.mozilla.org/guidelines/openssh
-  - https://www.ssh-audit.com/hardening_guides.html#ubuntu_20_04_lts
-  - https://goteleport.com/blog/ssh-bastion-host/
-  - https://goteleport.com/blog/security-hardening-ssh-bastion-best-practices/
-  - https://news.ycombinator.com/item?id=29924053
+  - <https://infosec.mozilla.org/guidelines/openssh>
+  - <https://www.ssh-audit.com/hardening_guides.html#ubuntu_20_04_lts>
+  - <https://goteleport.com/blog/ssh-bastion-host/>
+  - <https://goteleport.com/blog/security-hardening-ssh-bastion-best-practices/>
+  - <https://news.ycombinator.com/item?id=29924053>
