@@ -5,6 +5,8 @@ on:
     - cron:  '20 4 * * *' # every day at 420 am
   workflow_dispatch:
 
+permissions: {}
+
 env:
     IMAGE_NAME: gnzsnz/bastion:latest
     PLATFORMS: linux/amd64,linux/arm64
