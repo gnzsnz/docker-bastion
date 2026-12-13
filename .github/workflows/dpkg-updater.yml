@@ -5,6 +5,8 @@ on:
     - cron:  '20 4 * * *' # every day at 420 am
   workflow_dispatch:
 
+permissions: {}
+
 env:
   SEARCH_FOR: openssh-server openssh-sftp-server openssh-client libcrypt1 libssl3t64
   SEARCH_TERM: 'Depends:\|Version:'
@@ -12,6 +14,9 @@ env:
 
 jobs:
   checkupdate:
+      permissions:
+        contents: read
+        issues: write
       name: Check for dpkg updates
       runs-on: ubuntu-latest
 
